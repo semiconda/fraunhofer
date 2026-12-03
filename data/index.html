@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fraunhofer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="status">
+  <strong class="brand">Fraunhofer</strong>
+  <span id="st-conn" class="pill">connecting…</span>
+  <span id="st-demo" class="pill demo" hidden>DEMO</span>
+  <span id="st-cal" class="pill">not calibrated</span>
+  <span id="st-exp" class="pill"></span>
+  <span id="st-sat" class="pill warn" hidden>SATURATED</span>
+  <span id="st-rate" class="pill"></span>
+</header>
+
+<main>
+  <!-- LIVE -->
+  <section id="v-live" class="view active">
+    <div class="chartbox"><canvas id="c-live"></canvas></div>
+    <div class="row">
+      <button id="b-freeze">Freeze</button>
+      <button id="b-zin">＋</button><button id="b-zout">－</button><button id="b-zreset">Full</button>
+      <select id="s-channel"><option value="i">Intensity</option><option value="rgb">R, G, B</option>
+        <option value="r">Red</option><option value="g">Green</option><option value="b">Blue</option></select>
+      <select id="s-mode"><option value="intensity">Intensity</option><option value="transmission">Transmission</option>
+        <option value="absorbance">Absorbance</option></select>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="k-peaks" checked> Peaks</label>
+      <label><input type="checkbox" id="k-fill" checked> Colour</label>
+      <label><input type="checkbox" id="k-log"> Log</label>
+      <label><input type="checkbox" id="k-dark"> Dark subtract</label>
+      <label><input type="checkbox" id="k-resp"> Response corr.</label>
+    </div>
+    <div class="row" id="lines-row">Lines:
+      <label><input type="checkbox" data-el="H"> H</label><label><input type="checkbox" data-el="He"> He</label>
+      <label><input type="checkbox" data-el="Na"> Na</label><label><input type="checkbox" data-el="Hg"> Hg</label>
+      <label><input type="checkbox" data-el="Ne"> Ne</label><label><input type="checkbox" data-el="sun"> Fraunhofer</label>
+    </div>
+    <p id="pick-info" class="note">Tap the chart to read a value; tap a peak for its width (FWHM).</p>
+    <details open><summary>Measured numbers</summary><table id="t-measure" class="kv"></table></details>
+  </section>
+
+  <!-- IMAGE / ROI -->
+  <section id="v-image" class="view">
+    <div class="imgbox"><canvas id="c-image"></canvas></div>
+    <p class="note">The rectangle is the region summed into the spectrum. In Manual, drag its edges.</p>
+    <div class="row">
+      <span class="seg" id="seg-roi"><button data-v="auto">Auto</button><button data-v="manual">Manual</button></span>
+      <button id="b-roi-auto">Find the band</button>
+      <button id="b-img-refresh">Refresh</button>
+      <label><input type="checkbox" id="k-img-live"> Live (1 Hz)</label>
+    </div>
+    <table class="kv" id="t-roi"></table>
+  </section>
+
+  <!-- CALIBRATION -->
+  <section id="v-cal" class="view">
+    <div class="chartbox"><canvas id="c-cal"></canvas></div>
+    <p id="cal-state" class="note"></p>
+    <div class="row">
+      <span class="seg" id="seg-cal"><button data-v="auto">Auto</button><button data-v="manual">Manual</button></span>
+    </div>
+    <div id="cal-auto" class="card">
+      <div class="row">Light source:
+        <select id="s-cal-src"></select>
+        <button id="b-cal-auto" class="primary">Calibrate</button>
+      </div>
+      <p class="note">Point the slit at the source, set Auto exposure, then press Calibrate. The peaks (or, for
+        sunlight, the dark lines) are matched to known wavelengths.</p>
+    </div>
+    <div id="cal-manual" class="card" hidden>
+      <p class="note">Tap a peak, type its wavelength, Add. Two points give a straight line, three or more a curve.</p>
+      <div class="row">Pixel <output id="o-cal-px">–</output>
+        <input id="i-cal-nm" type="number" step="0.01" placeholder="nm" inputmode="decimal">
+        <button id="b-cal-add">Add</button></div>
+      <div class="row">Fit degree <select id="s-cal-deg"><option value="1">1 (line)</option>
+        <option value="2" selected>2</option><option value="3">3</option></select>
+        <button id="b-cal-fit" class="primary">Fit</button></div>
+    </div>
+    <table class="kv" id="t-cal-points"></table>
+    <div class="row"><button id="b-cal-clear" class="danger">Clear calibration</button></div>
+  </section>
+
+  <!-- ANALYSIS -->
+  <section id="v-ana" class="view">
+    <div class="card">
+      <h3>Absorbance / transmission</h3>
+      <p class="note">With the lamp alone in the beam, store the reference I₀; then put the sample in and pick
+        Transmission or Absorbance on the Live view.</p>
+      <div class="row"><button id="b-ref">Store reference</button><button id="b-ref-clear">Clear</button>
+        <span id="ref-state" class="note"></span></div>
+    </div>
+    <div class="card">
+      <h3>Smoothing</h3>
+      <div class="row"><select id="s-smooth"><option value="none">None</option><option value="ma">Moving average</option>
+        <option value="sg">Savitzky–Golay</option></select>
+        width <input id="i-smooth" type="range" min="3" max="41" step="2" value="7"><output id="o-smooth">7</output></div>
+    </div>
+    <div class="card">
+      <h3>Blackbody fit</h3>
+      <p class="note">Temperature of an incandescent bulb or the sun from the shape of the spectrum. Needs a
+        calibration; best with the response correction on.</p>
+      <div class="row"><button id="b-bb">Fit now</button><output id="o-bb"></output></div>
+    </div>
+    <div class="card">
+      <h3>Camera response</h3>
+      <p class="note">Point at an incandescent bulb, type its temperature, Derive. The live spectrum divided by
+        Planck's curve becomes the sensitivity, and "Response corr." divides it out.</p>
+      <div class="row"><input id="i-resp-T" type="number" value="2800" step="50"> K
+        <button id="b-resp">Derive</button><button id="b-resp-clear">Clear</button><span id="resp-state" class="note"></span></div>
+    </div>
+    <div class="card">
+      <h3>Kinetics</h3>
+      <div class="row">at <input id="i-kin-nm" type="number" value="550" step="1"> ±
+        <input id="i-kin-band" type="number" value="5" step="1"> <span id="kin-unit">nm</span>, every
+        <input id="i-kin-dt" type="number" value="1" step="0.5" min="0.2"> s</div>
+      <div class="row"><button id="b-kin">Start</button><button id="b-kin-csv">CSV</button><span id="kin-state" class="note"></span></div>
+      <div class="chartbox small"><canvas id="c-kin"></canvas></div>
+    </div>
+  </section>
+
+  <!-- SAVED -->
+  <section id="v-saved" class="view">
+    <div class="card">
+      <div class="row"><input id="i-save-name" placeholder="name"><button id="b-save" class="primary">Save current</button></div>
+      <textarea id="i-save-notes" rows="2" placeholder="notes"></textarea>
+      <div class="row"><button id="b-csv">Export CSV</button><button id="b-png">Export PNG</button>
+        <span id="store-state" class="note"></span></div>
+    </div>
+    <p class="note">Tick spectra to overlay them on the Live view.</p>
+    <ul id="l-saved" class="list"></ul>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="v-set" class="view">
+    <div class="card">
+      <h3>Exposure and gain</h3>
+      <div class="row"><span class="seg" id="seg-exp"><button data-v="auto">Auto</button><button data-v="manual">Manual</button></span>
+        <button id="b-exp-auto">Adjust now</button></div>
+      <div class="row">Exposure <input id="i-exp" type="range" min="0" max="3" step="0.01"><output id="o-exp"></output></div>
+      <div class="row">Gain <input id="i-gain" type="range" min="1" max="16" step="0.1"><output id="o-gain"></output></div>
+    </div>
+    <div class="card">
+      <h3>Capture</h3>
+      <div class="row">Resolution <select id="s-res"></select></div>
+      <div class="row">Average <input id="i-avg" type="number" min="1" max="64" value="1"> frames</div>
+      <div class="row">Dark frame <button id="b-dark">Capture (light blocked)</button><button id="b-dark-clear">Clear</button>
+        <span id="dark-state" class="note"></span></div>
+    </div>
+    <div class="card">
+      <h3>Grating</h3>
+      <div class="row"><select id="s-grating"></select>
+        <input id="i-lpmm" type="number" step="1"> lines/mm</div>
+      <p id="grating-hint" class="note"></p>
+    </div>
+    <div class="card" id="demo-card">
+      <h3>Demo mode</h3>
+      <div class="row"><label><input type="checkbox" id="k-demo"> Synthetic spectra (no camera)</label></div>
+      <div class="row">Source <select id="s-demo-src"></select></div>
+      <div class="row"><label><input type="checkbox" id="k-demo-sample"> Sample in the beam</label>
+        <label><input type="checkbox" id="k-demo-block"> Light blocked</label></div>
+      <div class="row">Noise <input id="i-demo-noise" type="range" min="0" max="5" step="0.5" value="1">
+        Slit <input id="i-demo-slit" type="range" min="0.3" max="4" step="0.1" value="0.9"> nm</div>
+    </div>
+    <div class="card" id="wifi-card">
+      <h3>Wi-Fi (board)</h3>
+      <div class="row">Access point password <input id="i-ap-pass" type="password" placeholder="8+ characters, empty = open"></div>
+      <div class="row">Join a network <input id="i-sta-ssid" placeholder="SSID"><input id="i-sta-pass" type="password" placeholder="password"></div>
+      <div class="row"><button id="b-wifi">Save and restart</button><span id="wifi-state" class="note"></span></div>
+    </div>
+    <div class="card">
+      <h3>App</h3>
+      <div class="row">Theme <span class="seg" id="seg-theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></span></div>
+      <div class="row"><button id="b-export-set">Export settings</button>
+        <label class="file">Import settings<input id="i-import-set" type="file" accept=".json,application/json"></label></div>
+    </div>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button data-v="v-live" class="active">Live</button>
+  <button data-v="v-image">Image</button>
+  <button data-v="v-cal">Calibrate</button>
+  <button data-v="v-ana">Analyse</button>
+  <button data-v="v-saved">Saved</button>
+  <button data-v="v-set">Settings</button>
+</nav>
+<div id="toast" hidden></div>
+
+<script src="dsp.js"></script>
+<script src="lines.js"></script>
+<script src="chart.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

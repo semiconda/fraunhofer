@@ -1,0 +1,63 @@
+/* Fraunhofer: mobile first, dark by default (a dim lab), light theme on request. */
+:root, [data-theme="dark"] {
+  --bg: #0e1116; --panel: #171b22; --fg: #e6e8eb; --muted: #8b93a1; --grid: #262c36;
+  --accent: #5aa9ff; --warn: #ff5a5a; --ok: #3ccf7a; --demo: #c58cff; --line: #2b313c;
+}
+[data-theme="light"] {
+  --bg: #f6f7f9; --panel: #ffffff; --fg: #15181d; --muted: #5d6573; --grid: #e3e6ea;
+  --accent: #1769d6; --warn: #d42626; --ok: #138a46; --demo: #7b3fc4; --line: #d5d9df;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: flex; flex-direction: column; }
+header#status { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px;
+  background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+.brand { margin-right: 4px; letter-spacing: 0.02em; }
+.pill { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+.pill.ok { color: var(--ok); border-color: var(--ok); }
+.pill.warn { color: #fff; background: var(--warn); border-color: var(--warn); }
+.pill.demo { color: var(--demo); border-color: var(--demo); }
+main { flex: 1; overflow-y: auto; padding: 10px 12px 80px; }
+.view { display: none; max-width: 1100px; margin: 0 auto; }
+.view.active { display: block; }
+.chartbox { position: relative; height: 46vh; min-height: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.chartbox.small { height: 180px; min-height: 140px; }
+.chartbox canvas, .imgbox canvas { width: 100%; height: 100%; display: block; }
+.imgbox { background: #000; border: 1px solid var(--line); border-radius: 8px; aspect-ratio: 4 / 3; max-height: 60vh; }
+@media (orientation: landscape) and (max-height: 500px) { .chartbox { height: 62vh; } }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; margin: 10px 0; }
+.card h3 { margin: 6px 0; font-size: 15px; }
+.note { color: var(--muted); font-size: 13px; margin: 6px 0; }
+button, select, input, textarea, .file { font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; min-height: 40px; }
+input[type="number"] { width: 90px; }
+input[type="range"] { flex: 1; min-width: 120px; padding: 0; }
+input[type="checkbox"] { min-height: auto; width: 18px; height: 18px; vertical-align: middle; }
+textarea { width: 100%; }
+button { cursor: pointer; }
+button:active { transform: translateY(1px); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { color: var(--warn); border-color: var(--warn); }
+button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.seg { display: inline-flex; }
+.seg button { border-radius: 0; }
+.seg button:first-child { border-radius: 6px 0 0 6px; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.file { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
+.file input { position: absolute; inset: 0; opacity: 0; }
+label { display: inline-flex; gap: 4px; align-items: center; }
+table.kv { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.kv td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+table.kv td:first-child { color: var(--muted); }
+summary { cursor: pointer; margin: 8px 0; color: var(--muted); }
+ul.list { list-style: none; padding: 0; margin: 0; }
+ul.list li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+ul.list li .meta { color: var(--muted); font-size: 12px; }
+nav#tabs { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--panel);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 3; }
+nav#tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: 12px 2px; font-size: 13px; color: var(--muted); }
+nav#tabs button.active { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
+#toast { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg);
+  padding: 8px 14px; border-radius: 8px; z-index: 4; max-width: 90vw; }

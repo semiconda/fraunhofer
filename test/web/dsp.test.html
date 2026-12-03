@@ -1,0 +1,88 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>dsp.js tests</title>
+<pre id="out"></pre>
+<script src="../../data/dsp.js"></script>
+<script>
+// Tests for data/dsp.js. Open in a browser, or headless: msedge --headless --dump-dom <this file>.
+const out = [];
+let fails = 0;
+function check(name, ok, detail) {
+  out.push((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  (' + detail + ')' : ''));
+  if (!ok) fails++;
+}
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+
+// A fake DVD-like mapping: strongly curved pixel -> nm.
+const N = 1024, map = [380, 0.42, -0.00006];
+const nmOf = px => DSP.polyval(map, px);
+function pxOf(nm) { let lo = 0, hi = N; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (nmOf(m) < nm) lo = m; else hi = m; } return (lo + hi) / 2; }
+function gauss(c, s, a) { return Array.from({ length: N }, (_, i) => a * Math.exp(-0.5 * ((i - c) / s) ** 2)); }
+function add(...ys) { return ys.reduce((s, y) => s.map((v, i) => v + y[i])); }
+
+try {
+  // polyfit recovers an exact cubic
+  const xs = [0, 100, 300, 500, 800, 1000], c3 = [400, 0.3, -1e-4, 2e-8];
+  const f = DSP.polyfit(xs, xs.map(x => DSP.polyval(c3, x)), 3);
+  check('polyfit cubic exact', xs.every(x => near(DSP.polyval(f, x), DSP.polyval(c3, x), 1e-6)));
+
+  // Savitzky-Golay keeps a quadratic unchanged away from the edges
+  const q = Array.from({ length: 50 }, (_, i) => 3 + 0.5 * i - 0.01 * i * i);
+  const sq = DSP.savitzkyGolay(q, 7);
+  check('savitzky-golay keeps a quadratic', q.slice(5, 45).every((v, i) => near(sq[i + 5], v, 1e-9)));
+
+  // FWHM of a gaussian is 2.3548 sigma
+  const g = gauss(400, 4, 1);
+  const w = DSP.fwhm(g, 400);
+  check('fwhm of a gaussian', near(w.width, 2.3548 * 4, 0.05), w.width.toFixed(3));
+
+  // findPeaks: three peaks, sub-pixel positions
+  const y3 = add(gauss(200.3, 3, 1), gauss(500.7, 3, 0.5), gauss(800, 3, 0.2));
+  const pk = DSP.findPeaks(y3, { minProm: 0.05 });
+  check('findPeaks count', pk.length === 3, pk.length);
+  check('findPeaks sub-pixel', near(pk[0].pos, 200.3, 0.1) && near(pk[1].pos, 500.7, 0.1), pk.map(p => p.pos.toFixed(2)).join(' '));
+
+  // Auto calibration on a fluorescent-lamp-like spectrum, unknown mapping
+  const cfl = [404.66, 435.83, 487.7, 542.4, 546.07, 577.0, 579.07, 611.6];
+  const strength = [0.3, 0.8, 0.4, 0.5, 1.0, 0.3, 0.3, 0.9];
+  let y = Array.from({ length: N }, () => 0.02);
+  cfl.forEach((l, k) => { y = add(y, gauss(pxOf(l), 2, strength[k])); });
+  const noisy = y.map(v => v + 0.005 * (Math.random() - 0.5));
+  const peaks = DSP.findPeaks(noisy, { minProm: 0.05, minDist: 4 });
+  const cal = DSP.autoCalibrate(peaks, cfl, { maxDeg: 2, tolNm: 3 });
+  check('autoCalibrate finds a mapping', !!cal);
+  if (cal) {
+    check('autoCalibrate uses >= 5 lines', cal.points.length >= 5, cal.points.length + ' lines');
+    check('autoCalibrate error < 0.3 nm', cal.maxAbs < 0.3, 'max ' + cal.maxAbs.toFixed(3) + ' nm');
+    check('autoCalibrate predicts 650 nm', near(DSP.polyval(cal.coeffs, pxOf(650)), 650, 1), DSP.polyval(cal.coeffs, pxOf(650)).toFixed(2));
+  }
+
+  // Manual calibration: two points give a line, three a quadratic
+  const two = DSP.fitCalibration([{ px: 100, nm: 420 }, { px: 900, nm: 660 }]);
+  check('manual 2 points -> linear', two.deg === 1 && near(DSP.polyval(two.coeffs, 500), 540, 1e-9));
+  const three = DSP.fitCalibration([100, 500, 900].map(p => ({ px: p, nm: nmOf(p) })));
+  check('manual 3 points -> quadratic exact', three.deg === 2 && near(DSP.polyval(three.coeffs, 300), nmOf(300), 1e-6));
+
+  // detectBand
+  const rows = Array.from({ length: 480 }, (_, i) => 10 + (i >= 220 && i <= 250 ? 100 : 0));
+  const band = DSP.detectBand(rows, 0.5);
+  check('detectBand', band.start === 220 && band.end === 250, band.start + '-' + band.end);
+
+  // Blackbody fit recovers the temperature
+  const lam = Array.from({ length: 300 }, (_, i) => 420 + i);
+  const bb = lam.map(l => 3.7 * DSP.planck(l, 2850));
+  const fit = DSP.fitBlackbody(lam, bb.map(v => v / Math.max(...bb)), 1500, 8000);
+  check('blackbody fit', near(fit.T, 2850, 5), fit.T.toFixed(1) + ' K');
+
+  // Absorbance of half transmission
+  const A = DSP.absorbance(DSP.transmission([1, 2], [2, 4]));
+  check('absorbance of T = 0.5', near(A[0], 0.30103, 1e-4) && near(A[1], 0.30103, 1e-4));
+
+  // Grating angles of the SPEC table
+  check('DVD angles', near(DSP.diffractionAngle(400, 1351.35), 32.7, 0.1) && near(DSP.diffractionAngle(700, 1351.35), 71.1, 0.1));
+} catch (e) {
+  check('no exception', false, e.message);
+}
+out.push(fails ? fails + ' FAILED' : 'ALL PASSED');
+document.getElementById('out').textContent = out.join('\n');
+</script>

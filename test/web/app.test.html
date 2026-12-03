@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>app tests (demo mode)</title>
+<pre id="out">running…</pre>
+<iframe id="app" src="../../data/index.html" style="width:500px;height:900px"></iframe>
+<script>
+// End-to-end checks of the app in demo mode. Headless:
+//   msedge --headless --allow-file-access-from-files --virtual-time-budget=30000 --dump-dom <this file>
+const out = [];
+let fails = 0;
+const check = (name, ok, detail) => { out.push((ok ? 'PASS ' : 'FAIL ') + name + (detail ? '  (' + detail + ')' : '')); if (!ok) fails++; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+window.onload = async () => {
+  const w = document.getElementById('app').contentWindow, d = w.document, $ = id => d.getElementById(id);
+  try {
+    w.localStorage.clear();
+    await wait(2500);
+    const F = w.fraunhofer;
+    check('demo source running', F.source.kind === 'demo' && $('st-rate').textContent.includes('Hz'), $('st-rate').textContent);
+    check('auto exposure: no saturation', $('st-sat').hidden, $('st-exp').textContent);
+    check('auto ROI found the band', F.source.settings.roi.bottom - F.source.settings.roi.top < 200, JSON.stringify(F.source.settings.roi));
+
+    // Calibrate automatically on the simulated fluorescent lamp
+    d.querySelector('#tabs [data-v="v-cal"]').click(); await wait(300);
+    $('b-cal-auto').click(); await wait(300);
+    const cal = F.state.calibration;
+    check('auto calibration', !!cal && cal.points.length >= 5, cal ? `${cal.points.length} lines, rms ${cal.rms.toFixed(3)} nm` : 'none');
+    check('calibration error < 0.5 nm', cal && cal.maxAbs < 0.5, cal && cal.maxAbs.toFixed(3));
+    check('status shows calibrated', $('st-cal').textContent === 'calibrated');
+
+    // Sunlight: calibrate on the Fraunhofer lines (absorption)
+    $('s-demo-src').value = 'sun'; $('s-demo-src').dispatchEvent(new Event('change'));
+    $('s-cal-src').value = 'sun'; $('s-cal-src').dispatchEvent(new Event('change'));
+    await wait(4500); // auto exposure settles
+    $('b-cal-auto').click(); await wait(300);
+    const cs = F.state.calibration;
+    check('sunlight calibration', cs.source.startsWith('Sunlight') && cs.points.length >= 4, `${cs.points.length} lines, rms ${cs.rms.toFixed(3)} nm, max ${cs.maxAbs.toFixed(3)}`);
+
+    // Manual calibration with two points gives a line
+    d.querySelector('#seg-cal [data-v="manual"]').click();
+    F.state.calPoints = [{ px: 300, nm: 450, width: 1024 }, { px: 700, nm: 620, width: 1024 }];
+    $('s-cal-deg').value = '1'; $('b-cal-fit').click(); await wait(100);
+    check('manual calibration, 2 points', F.state.calibration.deg === 1 && F.state.calibration.method === 'manual');
+    d.querySelector('#seg-cal [data-v="auto"]').click();
+    $('s-cal-src').value = 'cfl'; $('s-cal-src').dispatchEvent(new Event('change'));
+    $('s-demo-src').value = 'cfl'; $('s-demo-src').dispatchEvent(new Event('change'));
+    await wait(4500); $('b-cal-auto').click(); await wait(200);
+
+    // Absorbance: a white LED as the lamp, exposure fixed, dark frame at that exposure, reference, sample
+    $('s-demo-src').value = 'led'; $('s-demo-src').dispatchEvent(new Event('change')); await wait(4500);
+    d.querySelector('#tabs [data-v="v-set"]').click();
+    d.querySelector('#seg-exp [data-v="manual"]').click(); F.state.expMode = 'manual';
+    $('b-dark').click(); await wait(3000);
+    check('dark frame stored', !!F.state.dark && F.state.useDark);
+    $('k-demo-block').checked = false; $('k-demo-block').dispatchEvent(new Event('change')); await wait(600);
+    $('b-ref').click(); await wait(2500);
+    check('reference stored', !!F.state.reference);
+  } catch (e) { check('no exception', false, e.message + ' ' + (e.stack || '').split('\n')[1]); }
+
+  try {
+    const F = w.fraunhofer, d2 = w.document;
+    // Absorbance at 520 nm should be near the simulated dye's 0.8 (auto exposure off: same exposure as I0)
+    F.state.expMode = 'manual';
+    d2.getElementById('k-demo-sample').checked = true; d2.getElementById('k-demo-sample').dispatchEvent(new Event('change'));
+    await wait(400);
+    const f = F.source._frame(), p = F.processFrame(f, { mode: 'absorbance' });
+    let best = null; p.nm.forEach((l, k) => { if (Math.abs(l - 520) < 2 && isFinite(p.i[k])) best = p.i[k]; });
+    const ref = F.state.reference;
+    check('absorbance of the dye at 520 nm ≈ 0.8', best != null && Math.abs(best - 0.8) < 0.12,
+      `A=${best}, ref ${ref && ref.width}/${f.width}, exp ${ref && ref.exposure}/${f.exposure}, nm ${p.nm && p.nm[0].toFixed(0)}..${p.nm && p.nm[p.nm.length - 1].toFixed(0)}, sample ${F.source.settings.sample}, src ${F.source.settings.source}, i520 ${p.i[Math.round(p.i.length / 2)]}, ref.i mid ${ref && ref.i[Math.round(ref.i.length / 2)]}, ref x0 ${ref && ref.x0}/${f.x0}, n ${ref && ref.i.length}/${f.n}, raw mid ${f.i[Math.round(f.n / 2)]}`);
+
+    // Save, list, CSV
+    d2.getElementById('s-mode').value = 'intensity'; d2.getElementById('s-mode').dispatchEvent(new Event('change'));
+    d2.querySelector('#tabs [data-v="v-saved"]').click();
+    d2.getElementById('i-save-name').value = 'test lamp'; d2.getElementById('b-save').click(); await wait(500);
+    check('saved spectrum listed', d2.getElementById('l-saved').textContent.includes('test lamp'));
+    const m = d2.getElementById('t-measure').textContent;
+    check('measured numbers shown', /Wavelength error.*nm rms/.test(m) && /Update rate/.test(m), m.slice(0, 120));
+  } catch (e) { check('no exception (2)', false, e.message); }
+
+  out.push(fails ? fails + ' FAILED' : 'ALL PASSED');
+  document.getElementById('out').textContent = out.join('\n');
+};
+</script>
