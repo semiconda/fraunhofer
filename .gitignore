@@ -1,0 +1,15 @@
+# Working documents for Claude: local only, never pushed
+fraunhofer.md
+SPEC.md
+PLAN.md
+handover.md
+CLAUDE.md
+VISION.md
+notes*.md
+.claude/
+
+# Build output and editor files
+.pio/
+.vscode/
+*.pyc
+__pycache__/
